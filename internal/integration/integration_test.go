@@ -111,11 +111,11 @@ gem "googleapis-common-protos-types"
 `)
 	sh(t, ruby, "bundle", "install", "--quiet")
 	script := `require "service_maps"
-raise "targets: #{ServiceMaps::NATS.targets.size}" unless ServiceMaps::NATS.targets.size == 2
+raise "targets: #{ServiceMaps::NATS.targets.size}" unless ServiceMaps::NATS.targets.size == 3
 raise "no place" unless Shop::OrderClient.respond_to?(:place)
 raise "no placed" unless Shop::OrderClient.respond_to?(:placed)
 raise "no mesh_metadata" unless Shop::Order.new.respond_to?(:mesh_metadata)
-raise "rpcs: #{Shop::OrderService.rpcs.keys}" unless Shop::OrderService.rpcs.keys.sort == [:place, :placed]
+raise "rpcs: #{Shop::OrderService.rpcs.keys}" unless Shop::OrderService.rpcs.keys.sort == [:place, :placed, :shipped]
 options = $LOADED_FEATURES.grep(%r{/mesh/options_pb\.rb\z})
 raise "mesh/options_pb from #{options}" unless options.size == 1 && options[0].end_with?("/lib/mesh/options_pb.rb") && options[0].include?("proto-service-mesh-ruby")
 puts "loaded"
@@ -176,7 +176,7 @@ gem "googleapis-common-protos-types"
 raise "no place" unless Definitions::OrderClient.respond_to?(:place)
 raise "Order" unless Definitions::Order.equal?(Shop::Order)
 raise "targets" unless Definitions::OrderTargets::PLACE.segments == ["shop", "OrderService", "Place"]
-raise "service maps" unless Definitions::ServiceMaps::NATS.targets.size == 2
+raise "service maps" unless Definitions::ServiceMaps::NATS.targets.size == 3
 puts "loaded"
 `
 	got := sh(t, ruby, "bundle", "exec", "ruby", "-W", "-I"+ruby, "-e", script)

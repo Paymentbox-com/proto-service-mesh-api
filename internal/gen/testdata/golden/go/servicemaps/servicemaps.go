@@ -11,4 +11,5 @@ import (
 var Nats = mesh.ServiceMap{Targets: []mesh.Target{
 	shop.OrderTargets.Place,
 	shop.OrderTargets.Placed,
+	shop.OrderTargets.Shipped,
 }}

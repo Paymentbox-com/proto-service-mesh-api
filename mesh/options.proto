@@ -21,6 +21,13 @@ extend google.protobuf.MethodOptions {
   // Absent means the deployment group of the runtime that serves it. An
   // application can override it when it registers the service.
   string consumer_group = 50002;
+  // A transport setting carried by the target generated from this method, as
+  // the default for every caller and receiver. The key is given at most once
+  // per method, and is neither transport nor consumer_group.
+  repeated TransportOption transport_option = 50003;
+  // Names the template whose settings apply to this method. The method's own
+  // settings take precedence over the template's.
+  string template = 50006;
 }
 
 extend google.protobuf.FileOptions {
@@ -29,4 +36,22 @@ extend google.protobuf.FileOptions {
   string transport = 50004;
   // Prefixes every name the file's directory adds to a root package or module.
   string root_prefix = 50005;
+  // Defines templates that a method in any directory can name.
+  repeated Template template_definition = 50007;
+}
+
+// TransportOption is one transport setting. The key and value are opaque
+// strings that the transport defines, and the value is used as written.
+message TransportOption {
+  string key = 1;
+  string value = 2;
+}
+
+// Template is a named set of method options. Its name is unique across the
+// definitions directory.
+message Template {
+  string name = 1;
+  optional Kind kind = 2;
+  optional string consumer_group = 3;
+  repeated TransportOption transport_option = 4;
 }

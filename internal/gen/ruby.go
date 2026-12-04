@@ -3,6 +3,7 @@ package gen
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"sort"
@@ -125,6 +126,9 @@ func rubyService(b *bytes.Buffer, indent string, d Directory, s Service) {
 			segs = append(segs, rubyString(seg))
 		}
 		md := []string{fmt.Sprintf("\"transport\" => %s", rubyString(d.Transport))}
+		for _, k := range slices.Sorted(maps.Keys(m.TransportOptions)) {
+			md = append(md, fmt.Sprintf("%s => %s", rubyString(k), rubyString(m.TransportOptions[k])))
+		}
 		fmt.Fprintf(b, "%s  %s = ServiceMesh::Target.new(\n", indent, ScreamingSnake(SnakeCase(m.Name)))
 		fmt.Fprintf(b, "%s    segments: [%s],\n", indent, strings.Join(segs, ", "))
 		fmt.Fprintf(b, "%s    kind: %s,\n", indent, rubyKind(m.Kind))

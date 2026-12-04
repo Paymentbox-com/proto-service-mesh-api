@@ -5,6 +5,7 @@
 
 require "shop/deployment_pb"
 require "shop/order_pb"
+require "shop/templates_pb"
 require "shop/shop_protomesh"
 require "service_maps"
 

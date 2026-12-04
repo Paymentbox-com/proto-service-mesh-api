@@ -23,16 +23,24 @@ generated takes the `Registry` as an argument. This specification defines what i
 of this specification documents how services are registered.
 
 Registering a service can override the `consumer_group` of any of its `Endpoints` and `Subscribers`, by `Target`. The
-override replaces the `consumer_group` the generated code carries from the method's option. An override of `""` removes
-it, so the runtime's `deployment_group` applies, and `none` means no group. When one `Target` is given more than once,
-the last value wins. A `Target` that is not one of the service's own is a mistake, and registering fails at boot: an
-implementation panics or raises, as it documents.
+override replaces the `consumer_group` field the generated `Endpoint` or `Subscriber` sets from the method's option. An
+override of `""` removes it, so the runtime's `deployment_group` applies, and `none` means no group. When one `Target`
+is given more than once, the last value wins. A `Target` that is not one of the service's own is a mistake, and
+registering fails at boot: an implementation panics or raises, as it documents.
 
 A `consumer_group` is resolved from, in order:
 
 1. The override given when the service was registered.
-2. The `consumer_group` option on the method in the definitions.
+2. The `consumer_group` option on the method in the definitions, or on its template.
 3. The `deployment_group` of the `RPCRuntime` that serves it.
+
+Registering a service can also override a transport option of any of its `Endpoints` and `Subscribers`, by `Target` and
+key. The override is written into the `Endpoint`'s or `Subscriber`'s metadata, which a transport reads before the
+`Target`'s metadata, as described under [Targets](generated-code.md#targets). A value is used as written, so `""` sets
+the key to `""`. An override replaces the `Target`'s value and cannot remove a key. When one `Target` and key are given
+more than once, the last value wins. A `Target` that is not one of the service's own is a mistake, and so is an
+override for the key `transport` or `consumer_group`, as the same keys are in the definitions. Each of these fails
+registering at boot.
 
 ## RPCRuntime
 
