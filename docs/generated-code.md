@@ -9,7 +9,7 @@ Each `rpc` method becomes one Service Mesh API `Target`, and how the attributes 
 |------------|-----------------------------------------------------------------------|
 | `segments` | the proto package split on `.`, then the service name, then the method name |
 | `kind`     | `route` for `ROUTE`, `topic` for `TOPIC`                              |
-| `metadata` | `transport` from the directory's option. A `Target` is an address, so it carries no `deployment_group` or `consumer_group`. |
+| `metadata` | `transport` from the directory's option, and each of the method's transport options, with its template's folded in as described under [Templates](options.md#templates). A `Target` is an address, so it carries no `deployment_group` or `consumer_group`. |
 
 For the `OrderService` shown under [Options](options.md), in `examples/shop/` with `transport = "nats"`, the two `Targets` would be:
 
@@ -17,9 +17,13 @@ For the `OrderService` shown under [Options](options.md), in `examples/shop/` wi
 |------------|------------------------------------------------|-----------------------------------------------------------------------|
 | `segments` | `["shop", "OrderService", "Place"]`            | `["shop", "OrderService", "Placed"]`                                  |
 | `kind`     | `route`                                        | `topic`                                                               |
-| `metadata` | `transport=nats`                               | `transport=nats`                                                      |
+| `metadata` | `transport=nats`                               | `transport=nats`, `stream=ORDERS`                                     |
 
 `Targets` are built at generation time and emitted as constants. Nothing reads options at runtime.
+
+The transport options on a `Target` are the defaults for every caller and receiver of the `Target`. A transport reads
+each setting from the per-call options of `Request` or `Publish` first, then the `Endpoint`'s or `Subscriber`'s
+metadata, then the `Target`'s metadata, and then its own default.
 
 ## ServiceMaps
 
@@ -48,9 +52,11 @@ The handlers for `Endpoints` and `Subscribers` differ in their return value:
 
 `<RequestType>` and `<ResponseType>` are the compiled message types for each `rpc` method.
 
-Each generated `Endpoint` or `Subscriber` carries the method's `consumer_group` option in its metadata when the option
-is set, such as `consumer_group=audit` for `Placed`. An application can override it when it registers the service, as
-described under [Registry](runtime-types.md#registry), and without either, the runtime's `deployment_group` applies.
+Each generated `Endpoint` or `Subscriber` sets its `consumer_group` field from the method's `consumer_group` option,
+or its template's, when either is set, such as `audit` for `Placed`. An application can override it when it registers
+the service, as described under [Registry](runtime-types.md#registry), and without either, the runtime's
+`deployment_group` applies. Generated `Endpoint` and `Subscriber` values carry no transport options in their metadata,
+because their `Target` carries them.
 
 An application implements only the method handlers it intends to serve. Decoding the inbound Service Mesh API `Message`
 into the proper type, and encoding a response type back into a `Message` is handled automatically so that the
@@ -77,11 +83,17 @@ message through the appropriate transport-specific client that implements the Se
 method will get a `Message` back and decode it back into the standard, generated response type, then return that type
 along with the reply's metadata, on success and on a `MeshError`.
 
-The `Metadata` a caller passes is the `Message` metadata, except for keys that start with `Mesh-Option-`. Those keys are
-transport options. The client removes them from the `Message` metadata and passes each one to the transport's `Request`
-or `Publish` options with the prefix removed, so `Mesh-Option-request_timeout` becomes the option `request_timeout`.
-Keys with the prefix never appear in reply metadata. Each implementation documents how metadata is passed in its
-language; Ruby carries it on the request, response, and error objects.
+The `Metadata` a caller passes is the `Message` metadata, except for keys that start with `Transport-Option-`. Those
+keys are transport options. The client removes them from the `Message` metadata, so they are not sent with the message,
+and passes each one to the transport's `Request` or `Publish` options with the prefix removed. For example,
+`Transport-Option-request_timeout` becomes the option `request_timeout`. A generated client passes no per-call options
+of its own, so the caller's `Transport-Option-` keys are the only per-call options, and they take precedence over the
+`Target`'s. Each implementation documents how metadata is passed in its language; Ruby
+carries it on the request, response, and error objects.
+
+What a transport does with an option is up to the transport. A transport may send a value based on an option along with
+the message, such as the time left before a timeout, and each transport documents which of its options it sends and
+how. The client also removes keys that start with `Transport-Option-` from reply metadata.
 
 An `RPCClient` holds no connection of its own. On each call it must resolve the transport-specific `Client` that
 serves the `Target`'s transport using the [`TransportRouter`](runtime-types.md#transportrouter).

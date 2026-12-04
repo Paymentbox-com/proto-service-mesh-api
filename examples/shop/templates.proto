@@ -1,0 +1,16 @@
+// Templates the shop's methods use.
+syntax = "proto3";
+
+package shop;
+
+import "mesh/options.proto";
+
+option go_package = "example.com/definitions/shop";
+
+option (mesh.template_definition) = {
+  name: "ordered_events"
+  kind: TOPIC
+  consumer_group: "none"
+  transport_option: { key: "ack_policy" value: "none" }
+  transport_option: { key: "deliver_policy" value: "all" }
+};

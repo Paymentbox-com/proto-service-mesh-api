@@ -135,7 +135,7 @@ func TestRun_GoOutAloneGeneratesOnlyGo(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d, stderr %q", code, stderr)
 	}
-	want := []string{"go/servicemaps/servicemaps.go", "go/shop/deployment.pb.go", "go/shop/order.pb.go", "go/shop/shop.protomesh.go"}
+	want := []string{"go/servicemaps/servicemaps.go", "go/shop/deployment.pb.go", "go/shop/order.pb.go", "go/shop/shop.protomesh.go", "go/shop/templates.pb.go"}
 	if got := files(t, parent); !slices.Equal(got, want) {
 		t.Fatalf("wrote %v, want %v", got, want)
 	}
@@ -150,7 +150,7 @@ func TestRun_RubyOutAloneGeneratesOnlyRuby(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d, stderr %q", code, stderr)
 	}
-	want := []string{"ruby/service_maps.rb", "ruby/shop/deployment_pb.rb", "ruby/shop/order_pb.rb", "ruby/shop/shop_protomesh.rb"}
+	want := []string{"ruby/service_maps.rb", "ruby/shop/deployment_pb.rb", "ruby/shop/order_pb.rb", "ruby/shop/shop_protomesh.rb", "ruby/shop/templates_pb.rb"}
 	if got := files(t, parent); !slices.Equal(got, want) {
 		t.Fatalf("wrote %v, want %v", got, want)
 	}
@@ -181,7 +181,7 @@ func TestRun_GoRootOutPlacesTheGoRootFile(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d, stderr %q", code, stderr)
 	}
-	want := []string{"definitions.protomesh.go", "gen/servicemaps/servicemaps.go", "gen/shop/deployment.pb.go", "gen/shop/order.pb.go", "gen/shop/shop.protomesh.go"}
+	want := []string{"definitions.protomesh.go", "gen/servicemaps/servicemaps.go", "gen/shop/deployment.pb.go", "gen/shop/order.pb.go", "gen/shop/shop.protomesh.go", "gen/shop/templates.pb.go"}
 	if got := files(t, parent); !slices.Equal(got, want) {
 		t.Fatalf("wrote %v, want %v", got, want)
 	}
@@ -198,7 +198,8 @@ func TestRun_RootPackageErrorExitsOne(t *testing.T) {
 	out := t.TempDir()
 	code, _, stderr := invoke(t, "--definitions", examples, "--go_out="+out, "--go-root-package", "example.com/definitions/shop")
 	want := "proto-service-mesh-gen: root package shop: shop/deployment.proto generates a package with the same name\n" +
-		"root package shop: shop/order.proto generates a package with the same name\n"
+		"root package shop: shop/order.proto generates a package with the same name\n" +
+		"root package shop: shop/templates.proto generates a package with the same name\n"
 	if code != 1 || stderr != want {
 		t.Fatalf("code %d, stderr:\n%s", code, stderr)
 	}
@@ -247,16 +248,16 @@ func TestRun_DefinitionsRunsProtocAndWritesEverything(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d, stderr:\n%s", code, stderr)
 	}
-	if got, want := files(t, goOut), []string{"servicemaps/servicemaps.go", "shop/deployment.pb.go", "shop/order.pb.go", "shop/shop.protomesh.go"}; !slices.Equal(got, want) {
+	if got, want := files(t, goOut), []string{"servicemaps/servicemaps.go", "shop/deployment.pb.go", "shop/order.pb.go", "shop/shop.protomesh.go", "shop/templates.pb.go"}; !slices.Equal(got, want) {
 		t.Errorf("Go wrote %v, want %v", got, want)
 	}
-	if got, want := files(t, rubyOut), []string{"service_maps.rb", "shop/deployment_pb.rb", "shop/order_pb.rb", "shop/shop_protomesh.rb"}; !slices.Equal(got, want) {
+	if got, want := files(t, rubyOut), []string{"service_maps.rb", "shop/deployment_pb.rb", "shop/order_pb.rb", "shop/shop_protomesh.rb", "shop/templates_pb.rb"}; !slices.Equal(got, want) {
 		t.Errorf("Ruby wrote %v, want %v", got, want)
 	}
 	for _, want := range []string{
 		"--include_imports --include_source_info --descriptor_set_out=",
-		"--go_out=" + goOut + " --go_opt=paths=source_relative shop/deployment.proto shop/order.proto\n",
-		"--ruby_out=" + rubyOut + " shop/deployment.proto shop/order.proto\n",
+		"--go_out=" + goOut + " --go_opt=paths=source_relative shop/deployment.proto shop/order.proto shop/templates.proto\n",
+		"--ruby_out=" + rubyOut + " shop/deployment.proto shop/order.proto shop/templates.proto\n",
 		"wrote " + filepath.Join(rubyOut, "service_maps.rb"),
 	} {
 		if !strings.Contains(stdout, want) {
@@ -270,7 +271,7 @@ func TestRun_DefinitionsRunsProtocAndWritesEverything(t *testing.T) {
 
 func TestRun_CopiesOfPublishedFilesAreSkippedInMessageRuns(t *testing.T) {
 	defs := t.TempDir()
-	for _, p := range []string{"shop/order.proto", "shop/deployment.proto"} {
+	for _, p := range []string{"shop/order.proto", "shop/deployment.proto", "shop/templates.proto"} {
 		b, err := os.ReadFile(filepath.Join(repoRoot, "examples", filepath.FromSlash(p)))
 		if err != nil {
 			t.Fatal(err)
@@ -304,10 +305,10 @@ func TestRun_CopiesOfPublishedFilesAreSkippedInMessageRuns(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d, stderr:\n%s", code, stderr)
 	}
-	if !strings.Contains(stdout, "--go_opt=paths=source_relative shop/deployment.proto shop/order.proto\n") {
+	if !strings.Contains(stdout, "--go_opt=paths=source_relative shop/deployment.proto shop/order.proto shop/templates.proto\n") {
 		t.Errorf("Go run did not skip the published files:\n%s", stdout)
 	}
-	if !strings.Contains(stdout, "--ruby_out="+filepath.Join(out, "ruby")+" shop/deployment.proto shop/order.proto\n") {
+	if !strings.Contains(stdout, "--ruby_out="+filepath.Join(out, "ruby")+" shop/deployment.proto shop/order.proto shop/templates.proto\n") {
 		t.Errorf("Ruby run did not skip the published files:\n%s", stdout)
 	}
 	for _, p := range []string{"go/google", "go/mesh", "ruby/google", "ruby/mesh"} {
@@ -338,12 +339,12 @@ func TestRun_MessageOutputIsWhatPlainProtocWrites(t *testing.T) {
 	cmd := exec.Command("protoc", "-I", examples, "-I", strings.TrimSuffix(protoPath, "\n"),
 		"--go_out="+filepath.Join(plain, "go"), "--go_opt=paths=source_relative",
 		"--ruby_out="+filepath.Join(plain, "ruby"),
-		"shop/order.proto", "shop/deployment.proto")
+		"shop/order.proto", "shop/deployment.proto", "shop/templates.proto")
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("protoc: %v\n%s", err, b)
 	}
 
-	want := []string{"go/shop/deployment.pb.go", "go/shop/order.pb.go", "ruby/shop/deployment_pb.rb", "ruby/shop/order_pb.rb"}
+	want := []string{"go/shop/deployment.pb.go", "go/shop/order.pb.go", "go/shop/templates.pb.go", "ruby/shop/deployment_pb.rb", "ruby/shop/order_pb.rb", "ruby/shop/templates_pb.rb"}
 	if got := files(t, plain); !slices.Equal(got, want) {
 		t.Fatalf("plain protoc wrote %v, want %v", got, want)
 	}

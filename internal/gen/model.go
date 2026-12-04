@@ -35,13 +35,14 @@ type MessageRef struct {
 	FieldNames  []string // names of the message's fields, in declaration order
 }
 
-// Method is one rpc of a service.
+// Method is one rpc of a service, with its template's settings folded in.
 type Method struct {
-	Name          string
-	Kind          Kind
-	ConsumerGroup string // empty when the option is absent
-	Input         MessageRef
-	Output        MessageRef
+	Name             string
+	Kind             Kind
+	ConsumerGroup    string            // empty when the option is absent
+	TransportOptions map[string]string // nil when the method has none
+	Input            MessageRef
+	Output           MessageRef
 }
 
 // Service is one proto service and where it was declared.
@@ -123,9 +124,10 @@ func (m *Model) Transports() []string {
 
 // options is the set of mesh.* extension types found in the descriptor set.
 type options struct {
-	kind, consumerGroup, transport, rootPrefix protoreflect.ExtensionType
-	types                                      *protoregistry.Types
-	files                                      *protoregistry.Files
+	kind, consumerGroup, transport, rootPrefix    protoreflect.ExtensionType
+	transportOption, template, templateDefinition protoreflect.ExtensionType
+	types                                         *protoregistry.Types
+	files                                         *protoregistry.Files
 }
 
 func loadOptions(files *protoregistry.Files) (*options, error) {
@@ -143,6 +145,9 @@ func loadOptions(files *protoregistry.Files) (*options, error) {
 		{"mesh.consumer_group", &o.consumerGroup},
 		{"mesh.transport", &o.transport},
 		{"mesh.root_prefix", &o.rootPrefix},
+		{"mesh.transport_option", &o.transportOption},
+		{"mesh.template", &o.template},
+		{"mesh.template_definition", &o.templateDefinition},
 	} {
 		desc, err := files.FindDescriptorByName(x.name)
 		if errors.Is(err, protoregistry.NotFound) {
@@ -189,6 +194,108 @@ func (o *options) str(m proto.Message, xt protoreflect.ExtensionType) (string, b
 	return proto.GetExtension(m, xt).(string), true
 }
 
+// messages returns the entries of a repeated message-typed extension.
+func (o *options) messages(m proto.Message, xt protoreflect.ExtensionType) []protoreflect.Message {
+	if !proto.HasExtension(m, xt) {
+		return nil
+	}
+	return listMessages(m.ProtoReflect().Get(xt.TypeDescriptor()).List())
+}
+
+// listMessages returns the entries of a list of messages.
+func listMessages(list protoreflect.List) []protoreflect.Message {
+	out := make([]protoreflect.Message, list.Len())
+	for i := range out {
+		out[i] = list.Get(i).Message()
+	}
+	return out
+}
+
+// transportOption is one mesh.TransportOption entry, as written.
+type transportOption struct{ key, value string }
+
+// readTransportOptions reads mesh.TransportOption messages.
+func readTransportOptions(msgs []protoreflect.Message) []transportOption {
+	out := make([]transportOption, len(msgs))
+	for i, m := range msgs {
+		fields := m.Descriptor().Fields()
+		out[i] = transportOption{
+			key:   m.Get(fields.ByName("key")).String(),
+			value: m.Get(fields.ByName("value")).String(),
+		}
+	}
+	return out
+}
+
+// checkTransportOptions reports a key given twice, and the keys transport and
+// consumer_group, each error starting with where. consumerGroup names what
+// sets the consumer group instead.
+func checkTransportOptions(where, consumerGroup string, entries []transportOption) []error {
+	var errs []error
+	seen := map[string]int{}
+	for _, e := range entries {
+		seen[e.key]++
+		if seen[e.key] == 2 {
+			errs = append(errs, fmt.Errorf("%s: transport_option key %q is set more than once", where, e.key))
+		}
+		switch e.key {
+		case "transport":
+			errs = append(errs, fmt.Errorf("%s: transport_option key \"transport\" is not allowed; the target's transport comes from the directory's (mesh.transport) option", where))
+		case "consumer_group":
+			errs = append(errs, fmt.Errorf("%s: transport_option key \"consumer_group\" is not allowed; the consumer group is set with %s", where, consumerGroup))
+		}
+	}
+	return errs
+}
+
+// kindOf converts a mesh.Kind number.
+func kindOf(n protoreflect.EnumNumber) (Kind, bool) {
+	switch n {
+	case 0:
+		return Route, true
+	case 1:
+		return Topic, true
+	}
+	return 0, false
+}
+
+// template is one mesh.Template defined by a file.
+type template struct {
+	name, file       string
+	kind             Kind
+	hasKind          bool
+	consumerGroup    string
+	hasConsumerGroup bool
+	transportOptions []transportOption
+}
+
+// readTemplates reads a file's template_definition entries, reporting the
+// errors in each template's own settings.
+func readTemplates(fi *fileInfo, resolved proto.Message, opts *options) ([]*template, []error) {
+	var out []*template
+	var errs []error
+	for _, m := range opts.messages(resolved, opts.templateDefinition) {
+		fields := m.Descriptor().Fields()
+		t := &template{name: m.Get(fields.ByName("name")).String(), file: fi.path}
+		where := fmt.Sprintf("%s: template %q", fi.path, t.name)
+		if fd := fields.ByName("kind"); m.Has(fd) {
+			n := m.Get(fd).Enum()
+			kind, ok := kindOf(n)
+			if !ok {
+				errs = append(errs, fmt.Errorf("%s: kind %d is neither ROUTE nor TOPIC", where, n))
+			}
+			t.kind, t.hasKind = kind, true
+		}
+		if fd := fields.ByName("consumer_group"); m.Has(fd) {
+			t.consumerGroup, t.hasConsumerGroup = m.Get(fd).String(), true
+		}
+		t.transportOptions = readTransportOptions(listMessages(m.Get(fields.ByName("transport_option")).List()))
+		errs = append(errs, checkTransportOptions(where, "the template's consumer_group field", t.transportOptions)...)
+		out = append(out, t)
+	}
+	return out, errs
+}
+
 // fileInfo is one file of the set with its option values read.
 type fileInfo struct {
 	desc           protoreflect.FileDescriptor
@@ -199,6 +306,7 @@ type fileInfo struct {
 	hasRootPrefix  bool
 	goPackage      string
 	rubyPackage    string
+	templates      []*template
 }
 
 // validRootPrefix is the form of a mesh.root_prefix value.
@@ -248,6 +356,29 @@ func Analyze(set *descriptorpb.FileDescriptorSet) (*Model, error) {
 		fi.rootPrefix, fi.hasRootPrefix = opts.str(resolved, opts.rootPrefix)
 		if fi.hasRootPrefix && !validRootPrefix.MatchString(fi.rootPrefix) {
 			errs = append(errs, fmt.Errorf("%s: root_prefix %q is not an identifier; an uppercase ASCII letter followed by ASCII letters and digits is expected", fi.path, fi.rootPrefix))
+		}
+		var terrs []error
+		fi.templates, terrs = readTemplates(fi, resolved, opts)
+		errs = append(errs, terrs...)
+	}
+
+	// Templates by name, from every file, since any method can name any.
+	templates := map[string]*template{}
+	templateFiles := map[string][]string{}
+	var templateNames []string
+	for _, fi := range infos {
+		for _, t := range fi.templates {
+			if _, ok := templates[t.name]; !ok {
+				templates[t.name] = t
+				templateNames = append(templateNames, t.name)
+			}
+			templateFiles[t.name] = append(templateFiles[t.name], t.file)
+		}
+	}
+	sort.Strings(templateNames)
+	for _, name := range templateNames {
+		if f := templateFiles[name]; len(f) > 1 {
+			errs = append(errs, fmt.Errorf("template %q is defined more than once: %s", name, strings.Join(f, ", ")))
 		}
 	}
 
@@ -342,7 +473,7 @@ func Analyze(set *descriptorpb.FileDescriptorSet) (*Model, error) {
 	for _, fi := range infos {
 		svcs := fi.desc.Services()
 		for i := 0; i < svcs.Len(); i++ {
-			svc, err := buildService(fi, svcs.Get(i), opts)
+			svc, err := buildService(fi, svcs.Get(i), opts, templates)
 			errs = append(errs, err...)
 			services[fi.path] = append(services[fi.path], svc)
 		}
@@ -387,7 +518,7 @@ func Analyze(set *descriptorpb.FileDescriptorSet) (*Model, error) {
 	return m, nil
 }
 
-func buildService(fi *fileInfo, sd protoreflect.ServiceDescriptor, opts *options) (Service, []error) {
+func buildService(fi *fileInfo, sd protoreflect.ServiceDescriptor, opts *options, templates map[string]*template) (Service, []error) {
 	svc := Service{
 		Name:        string(sd.Name()),
 		Package:     string(fi.desc.Package()),
@@ -411,22 +542,46 @@ func buildService(fi *fileInfo, sd protoreflect.ServiceDescriptor, opts *options
 			errs = append(errs, fmt.Errorf("%s: %s.%s: %w", fi.path, sd.Name(), md.Name(), err))
 			continue
 		}
+		where := fmt.Sprintf("%s: %s.%s", fi.path, sd.Name(), md.Name())
 		method := Method{
 			Name:   string(md.Name()),
 			Input:  messageRef(md.Input()),
 			Output: messageRef(md.Output()),
 		}
-		method.ConsumerGroup, _ = opts.str(resolved, opts.consumerGroup)
+		var hasConsumerGroup, hasKind bool
+		method.ConsumerGroup, hasConsumerGroup = opts.str(resolved, opts.consumerGroup)
 		if proto.HasExtension(resolved, opts.kind) {
-			switch n := proto.GetExtension(resolved, opts.kind).(protoreflect.EnumNumber); n {
-			case 0:
-				method.Kind = Route
-			case 1:
-				method.Kind = Topic
-			default:
-				errs = append(errs, fmt.Errorf("%s: %s.%s: mesh.kind %d is neither ROUTE nor TOPIC", fi.path, sd.Name(), md.Name(), n))
+			n := proto.GetExtension(resolved, opts.kind).(protoreflect.EnumNumber)
+			kind, ok := kindOf(n)
+			if !ok {
+				errs = append(errs, fmt.Errorf("%s: mesh.kind %d is neither ROUTE nor TOPIC", where, n))
 				continue
 			}
+			method.Kind, hasKind = kind, true
+		}
+		own := readTransportOptions(opts.messages(resolved, opts.transportOption))
+		errs = append(errs, checkTransportOptions(where, "option (mesh.consumer_group)", own)...)
+		var folded []transportOption
+		if name, ok := opts.str(resolved, opts.template); ok {
+			t, defined := templates[name]
+			if !defined {
+				errs = append(errs, fmt.Errorf("%s: template %q is not defined by any file", where, name))
+				continue
+			}
+			if !hasKind && t.hasKind {
+				method.Kind = t.kind
+			}
+			if !hasConsumerGroup && t.hasConsumerGroup {
+				method.ConsumerGroup = t.consumerGroup
+			}
+			folded = append(folded, t.transportOptions...)
+		}
+		folded = append(folded, own...)
+		for _, e := range folded {
+			if method.TransportOptions == nil {
+				method.TransportOptions = map[string]string{}
+			}
+			method.TransportOptions[e.key] = e.value
 		}
 		svc.Methods = append(svc.Methods, method)
 	}

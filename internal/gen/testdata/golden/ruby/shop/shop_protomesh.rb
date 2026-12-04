@@ -18,18 +18,25 @@ module Shop
     PLACED = ServiceMesh::Target.new(
       segments: ["shop", "OrderService", "Placed"],
       kind: :topic,
-      metadata: {"transport" => "nats"}
+      metadata: {"transport" => "nats", "stream" => "ORDERS"}
+    )
+    SHIPPED = ServiceMesh::Target.new(
+      segments: ["shop", "OrderService", "Shipped"],
+      kind: :topic,
+      metadata: {"transport" => "nats", "ack_policy" => "none", "deliver_policy" => "new", "stream" => "ORDER_SHIPPED"}
     )
   end
 
   class OrderService < ProtoServiceMesh::RPCService
     rpc :place, target: OrderTargets::PLACE, input: Shop::Order, output: Shop::Order, kind: :route
     rpc :placed, target: OrderTargets::PLACED, input: Shop::Order, kind: :topic, consumer_group: "audit"
+    rpc :shipped, target: OrderTargets::SHIPPED, input: Shop::Order, kind: :topic, consumer_group: "none"
   end
 
   class OrderClient < ProtoServiceMesh::RPCClient
     rpc :place, target: OrderTargets::PLACE, input: Shop::Order, output: Shop::Order, kind: :route
     rpc :placed, target: OrderTargets::PLACED, input: Shop::Order, kind: :topic
+    rpc :shipped, target: OrderTargets::SHIPPED, input: Shop::Order, kind: :topic
   end
 end
 

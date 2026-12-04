@@ -11,8 +11,9 @@ import (
 
 // OrderTargets holds one Target per rpc method of OrderService.
 var OrderTargets = struct {
-	Place  mesh.Target
-	Placed mesh.Target
+	Place   mesh.Target
+	Placed  mesh.Target
+	Shipped mesh.Target
 }{
 	Place: mesh.Target{
 		Segments: []string{"shop", "OrderService", "Place"},
@@ -26,6 +27,17 @@ var OrderTargets = struct {
 		Kind:     mesh.KindTopic,
 		Metadata: map[string]string{
 			"transport": "nats",
+			"stream":    "ORDERS",
+		},
+	},
+	Shipped: mesh.Target{
+		Segments: []string{"shop", "OrderService", "Shipped"},
+		Kind:     mesh.KindTopic,
+		Metadata: map[string]string{
+			"transport":      "nats",
+			"ack_policy":     "none",
+			"deliver_policy": "new",
+			"stream":         "ORDER_SHIPPED",
 		},
 	},
 }
@@ -33,8 +45,9 @@ var OrderTargets = struct {
 // OrderService is the RPCService for OrderService. A nil field is not
 // served.
 type OrderService struct {
-	Place  func(context.Context, *Order) (*Order, error)
-	Placed func(context.Context, *Order) error
+	Place   func(context.Context, *Order) (*Order, error)
+	Placed  func(context.Context, *Order) error
+	Shipped func(context.Context, *Order) error
 }
 
 // Endpoints returns the Endpoints of the ROUTE methods that are set.
@@ -52,6 +65,9 @@ func (s OrderService) Subscribers() []mesh.Subscriber {
 	if s.Placed != nil {
 		out = append(out, protomesh.NewSubscriber(OrderTargets.Placed, "audit", s.Placed))
 	}
+	if s.Shipped != nil {
+		out = append(out, protomesh.NewSubscriber(OrderTargets.Shipped, "none", s.Shipped))
+	}
 	return out
 }
 
@@ -68,4 +84,9 @@ func (orderClient) Place(ctx context.Context, req *Order, md map[string]string) 
 // Placed publishes to the TOPIC method Placed.
 func (orderClient) Placed(ctx context.Context, req *Order, md map[string]string) error {
 	return protomesh.Publish(ctx, OrderTargets.Placed, req, md)
+}
+
+// Shipped publishes to the TOPIC method Shipped.
+func (orderClient) Shipped(ctx context.Context, req *Order, md map[string]string) error {
+	return protomesh.Publish(ctx, OrderTargets.Shipped, req, md)
 }

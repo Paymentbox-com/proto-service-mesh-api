@@ -9,6 +9,7 @@ require_relative "shop/shop_protomesh"
 module ServiceMaps
   NATS = ServiceMesh::ServiceMap.new(targets: [
     Shop::OrderTargets::PLACE,
-    Shop::OrderTargets::PLACED
+    Shop::OrderTargets::PLACED,
+    Shop::OrderTargets::SHIPPED
   ])
 end

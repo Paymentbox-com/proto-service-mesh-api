@@ -16,7 +16,7 @@ func TestGolden_ExamplesShop(t *testing.T) {
 	cmd := exec.Command("protoc",
 		"--proto_path="+filepath.Join(repoRoot, "examples"), "--proto_path="+repoRoot,
 		"--include_imports", "--include_source_info", "--descriptor_set_out="+out,
-		"shop/order.proto", "shop/deployment.proto")
+		"shop/order.proto", "shop/deployment.proto", "shop/templates.proto")
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("protoc: %v\n%s", err, b)
 	}

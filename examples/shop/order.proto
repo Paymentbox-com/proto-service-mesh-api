@@ -17,5 +17,11 @@ service OrderService {
   rpc Placed(Order) returns (google.protobuf.Empty) {
     option (mesh.kind) = TOPIC;
     option (mesh.consumer_group) = "audit";
+    option (mesh.transport_option) = { key: "stream" value: "ORDERS" };
+  }
+  rpc Shipped(Order) returns (google.protobuf.Empty) {
+    option (mesh.template) = "ordered_events";
+    option (mesh.transport_option) = { key: "stream" value: "ORDER_SHIPPED" };
+    option (mesh.transport_option) = { key: "deliver_policy" value: "new" };
   }
 }

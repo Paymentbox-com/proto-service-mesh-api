@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"go/format"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -196,6 +198,9 @@ func goService(b *bytes.Buffer, im *goImports, d Directory, s Service) error {
 		fmt.Fprintf(b, "\t\tKind: %s,\n", goKind(m.Kind))
 		b.WriteString("\t\tMetadata: map[string]string{\n")
 		fmt.Fprintf(b, "\t\t\t\"transport\": %s,\n", strconv.Quote(d.Transport))
+		for _, k := range slices.Sorted(maps.Keys(m.TransportOptions)) {
+			fmt.Fprintf(b, "\t\t\t%s: %s,\n", strconv.Quote(k), strconv.Quote(m.TransportOptions[k]))
+		}
 		b.WriteString("\t\t},\n\t},\n")
 	}
 	b.WriteString("}\n")

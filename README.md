@@ -5,6 +5,8 @@ The Proto Service Mesh API is a service mesh protocol layer specification built 
 Buffers. It specifies how protobuf message and service definitions are translated into Service Mesh API primitives and
 consumed at the application level.
 
+This specification is compatible with the Service Mesh API Specification v0.5.0.
+
 Using this specification, libraries can be implemented across programming languages to compile the same
 protobuf definitions into code that is compatible with the Service Mesh API and compatible with each other across
 transports and language- and transport-specific runtimes.

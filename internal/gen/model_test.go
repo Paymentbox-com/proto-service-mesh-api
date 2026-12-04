@@ -192,3 +192,272 @@ func TestAnalyze_RootPrefixThatIsNotAnIdentifier(t *testing.T) {
 		t.Fatalf("got:\n%s", got)
 	}
 }
+
+func TestAnalyze_TransportOptionsAsWritten(t *testing.T) {
+	m := analyze(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/order.proto": header + `package shop;
+message Order {}
+service OrderService {
+  rpc Place(Order) returns (Order) {
+    option (mesh.transport_option) = { key: "stream" value: "ORDERS" };
+    option (mesh.transport_option) = { key: "ack_wait" value: "" };
+  }
+}
+`,
+	})
+	got := m.Directories[0].Services[0].Methods[0].TransportOptions
+	want := map[string]string{"stream": "ORDERS", "ack_wait": ""}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("transport options %v", got)
+	}
+}
+
+func TestAnalyze_TransportOptionKeySetTwice(t *testing.T) {
+	got := analyzeErr(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/order.proto": header + `package shop;
+message Order {}
+service OrderService {
+  rpc Place(Order) returns (Order) {
+    option (mesh.transport_option) = { key: "stream" value: "A" };
+    option (mesh.transport_option) = { key: "stream" value: "B" };
+  }
+}
+`,
+	})
+	if got != `shop/order.proto: OrderService.Place: transport_option key "stream" is set more than once` {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
+func TestAnalyze_TransportOptionKeyTransport(t *testing.T) {
+	got := analyzeErr(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/order.proto": header + `package shop;
+message Order {}
+service OrderService {
+  rpc Place(Order) returns (Order) {
+    option (mesh.transport_option) = { key: "transport" value: "http" };
+  }
+}
+`,
+	})
+	if got != `shop/order.proto: OrderService.Place: transport_option key "transport" is not allowed; the target's transport comes from the directory's (mesh.transport) option` {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
+func TestAnalyze_TransportOptionKeyConsumerGroup(t *testing.T) {
+	got := analyzeErr(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/order.proto": header + `package shop;
+message Order {}
+service OrderService {
+  rpc Place(Order) returns (Order) {
+    option (mesh.transport_option) = { key: "consumer_group" value: "audit" };
+  }
+}
+`,
+	})
+	if got != `shop/order.proto: OrderService.Place: transport_option key "consumer_group" is not allowed; the consumer group is set with option (mesh.consumer_group)` {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
+func TestAnalyze_TemplateSettingsReachMethod(t *testing.T) {
+	m := analyze(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/templates.proto": header + `package shop;
+option (mesh.template_definition) = {
+  name: "ordered_events"
+  kind: TOPIC
+  consumer_group: "none"
+  transport_option: { key: "ack_policy" value: "none" }
+};
+`,
+		"shop/order.proto": header + `package shop;
+import "google/protobuf/empty.proto";
+message Order {}
+service OrderService {
+  rpc Placed(Order) returns (google.protobuf.Empty) {
+    option (mesh.template) = "ordered_events";
+  }
+}
+`,
+	})
+	placed := m.Directories[0].Services[0].Methods[0]
+	if placed.Kind != Topic || placed.ConsumerGroup != "none" {
+		t.Fatalf("method %+v", placed)
+	}
+	if want := map[string]string{"ack_policy": "none"}; !reflect.DeepEqual(placed.TransportOptions, want) {
+		t.Fatalf("transport options %v", placed.TransportOptions)
+	}
+}
+
+func TestAnalyze_MethodKindTakesPrecedenceOverTemplate(t *testing.T) {
+	m := analyze(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/templates.proto": header + `package shop;
+option (mesh.template_definition) = { name: "events" kind: TOPIC };
+`,
+		"shop/order.proto": header + `package shop;
+message Order {}
+service OrderService {
+  rpc Place(Order) returns (Order) {
+    option (mesh.template) = "events";
+    option (mesh.kind) = ROUTE;
+  }
+}
+`,
+	})
+	if place := m.Directories[0].Services[0].Methods[0]; place.Kind != Route {
+		t.Fatalf("method %+v", place)
+	}
+}
+
+func TestAnalyze_MethodConsumerGroupTakesPrecedenceOverTemplate(t *testing.T) {
+	m := analyze(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/templates.proto": header + `package shop;
+option (mesh.template_definition) = { name: "events" consumer_group: "none" };
+`,
+		"shop/order.proto": header + `package shop;
+message Order {}
+service OrderService {
+  rpc Place(Order) returns (Order) {
+    option (mesh.template) = "events";
+    option (mesh.consumer_group) = "audit";
+  }
+}
+`,
+	})
+	if place := m.Directories[0].Services[0].Methods[0]; place.ConsumerGroup != "audit" {
+		t.Fatalf("method %+v", place)
+	}
+}
+
+func TestAnalyze_MethodTransportOptionTakesPrecedenceOverTemplate(t *testing.T) {
+	m := analyze(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/templates.proto": header + `package shop;
+option (mesh.template_definition) = {
+  name: "events"
+  transport_option: { key: "ack_policy" value: "none" }
+  transport_option: { key: "deliver_policy" value: "all" }
+};
+`,
+		"shop/order.proto": header + `package shop;
+message Order {}
+service OrderService {
+  rpc Place(Order) returns (Order) {
+    option (mesh.template) = "events";
+    option (mesh.transport_option) = { key: "deliver_policy" value: "new" };
+  }
+}
+`,
+	})
+	got := m.Directories[0].Services[0].Methods[0].TransportOptions
+	want := map[string]string{"ack_policy": "none", "deliver_policy": "new"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("transport options %v", got)
+	}
+}
+
+func TestAnalyze_TemplateFromAnotherTopLevelDirectory(t *testing.T) {
+	m := analyze(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"common/templates.proto": header + `package common;
+option (mesh.template_definition) = {
+  name: "events"
+  transport_option: { key: "ack_policy" value: "none" }
+};
+`,
+		"shop/order.proto": header + `package shop;
+message Order {}
+service OrderService {
+  rpc Place(Order) returns (Order) { option (mesh.template) = "events"; }
+}
+`,
+	})
+	got := m.Directories[0].Services[0].Methods[0].TransportOptions
+	if want := map[string]string{"ack_policy": "none"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("transport options %v", got)
+	}
+}
+
+func TestAnalyze_TemplateTransportOptionKeySetTwice(t *testing.T) {
+	got := analyzeErr(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/order.proto":      shopService,
+		"shop/templates.proto": header + `package shop;
+option (mesh.template_definition) = {
+  name: "events"
+  transport_option: { key: "stream" value: "A" }
+  transport_option: { key: "stream" value: "B" }
+};
+`,
+	})
+	if got != `shop/templates.proto: template "events": transport_option key "stream" is set more than once` {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
+func TestAnalyze_TemplateTransportOptionKeyTransport(t *testing.T) {
+	got := analyzeErr(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/order.proto":      shopService,
+		"shop/templates.proto": header + `package shop;
+option (mesh.template_definition) = {
+  name: "events"
+  transport_option: { key: "transport" value: "http" }
+};
+`,
+	})
+	if got != `shop/templates.proto: template "events": transport_option key "transport" is not allowed; the target's transport comes from the directory's (mesh.transport) option` {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
+func TestAnalyze_TemplateTransportOptionKeyConsumerGroup(t *testing.T) {
+	got := analyzeErr(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/order.proto":      shopService,
+		"shop/templates.proto": header + `package shop;
+option (mesh.template_definition) = {
+  name: "events"
+  transport_option: { key: "consumer_group" value: "audit" }
+};
+`,
+	})
+	if got != `shop/templates.proto: template "events": transport_option key "consumer_group" is not allowed; the consumer group is set with the template's consumer_group field` {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
+func TestAnalyze_UndefinedTemplate(t *testing.T) {
+	got := analyzeErr(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/order.proto": header + `package shop;
+message Order {}
+service OrderService {
+  rpc Place(Order) returns (Order) { option (mesh.template) = "events"; }
+}
+`,
+	})
+	if got != `shop/order.proto: OrderService.Place: template "events" is not defined by any file` {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
+func TestAnalyze_TemplateNameDefinedTwice(t *testing.T) {
+	got := analyzeErr(t, map[string]string{
+		"shop/deployment.proto": shopDeployment,
+		"shop/order.proto":      shopService,
+		"shop/a.proto":          header + "package shop;\noption (mesh.template_definition) = { name: \"events\" };\n",
+		"common/b.proto":        header + "package common;\noption (mesh.template_definition) = { name: \"events\" };\n",
+	})
+	if got != `template "events" is defined more than once: common/b.proto, shop/a.proto` {
+		t.Fatalf("got:\n%s", got)
+	}
+}

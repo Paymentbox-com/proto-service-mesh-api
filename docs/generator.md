@@ -4,7 +4,7 @@
 The generator is the Go program `proto-service-mesh-gen` in this repository:
 
 ```sh
-go install github.com/Paymentbox-com/proto-service-mesh-api/cmd/proto-service-mesh-gen@v0.11.0
+go install github.com/Paymentbox-com/proto-service-mesh-api/cmd/proto-service-mesh-gen@v0.13.0
 proto-service-mesh-gen --definitions definitions --go_out=lib/go --ruby_out=lib/ruby
 ```
 
@@ -65,6 +65,14 @@ The generator stops with an error when:
 * two files in one directory set `root_prefix`, or its value is not an identifier starting with an uppercase letter.
 * Ruby is requested and a message an `rpc` method takes or returns declares a field named `mesh_metadata`, which the
   Ruby message metadata accessor hides.
+* a method sets the same `transport_option` key twice.
+* a method sets a `transport_option` with the key `transport`.
+* a method sets a `transport_option` with the key `consumer_group`.
+* a template sets the same `transport_option` key twice.
+* a template sets a `transport_option` with the key `transport`.
+* a template sets a `transport_option` with the key `consumer_group`.
+* a method names a `template` that no file defines.
+* two `template_definition` options share a name.
 
 ## Using the Generator
 
@@ -81,11 +89,11 @@ Ruby needs no plugin; Ruby support is built into `protoc` itself.
 ### Installing and Running
 
 ```sh
-go install github.com/Paymentbox-com/proto-service-mesh-api/cmd/proto-service-mesh-gen@v0.11.0
+go install github.com/Paymentbox-com/proto-service-mesh-api/cmd/proto-service-mesh-gen@v0.13.0
 proto-service-mesh-gen --definitions definitions --go_out=lib/go --ruby_out=lib/ruby
 ```
 
-`go run github.com/Paymentbox-com/proto-service-mesh-api/cmd/proto-service-mesh-gen@v0.11.0` runs it without installing.
+`go run github.com/Paymentbox-com/proto-service-mesh-api/cmd/proto-service-mesh-gen@v0.13.0` runs it without installing.
 The flags are described at the [top of this page](#generator).
 
 Each output directory mirrors the definitions tree. For `definitions/shop/order.proto` the generator writes:
