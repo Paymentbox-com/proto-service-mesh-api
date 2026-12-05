@@ -69,8 +69,8 @@ func TestGoOutputVets(t *testing.T) {
 go 1.26.6
 
 require (
-	github.com/Paymentbox-com/proto-service-mesh-go v0.17.0
-	github.com/Paymentbox-com/service-mesh-go v0.2.0
+	github.com/Paymentbox-com/proto-service-mesh-go v0.19.1
+	github.com/Paymentbox-com/service-mesh-go v0.5.0
 	google.golang.org/protobuf v1.36.12
 )
 `)
@@ -84,7 +84,7 @@ go 1.26.6
 
 require (
 	example.com/definitions/shop v0.0.0
-	github.com/Paymentbox-com/service-mesh-go v0.2.0
+	github.com/Paymentbox-com/service-mesh-go v0.5.0
 )
 
 replace example.com/definitions/shop => ../shop
@@ -104,8 +104,8 @@ func TestRubyOutputLoads(t *testing.T) {
 	}
 	write(t, filepath.Join(ruby, "Gemfile"), `source "https://rubygems.org"
 
-gem "proto_service_mesh", git: "https://github.com/Paymentbox-com/proto-service-mesh-ruby", tag: "v0.18.0"
-gem "service_mesh", git: "https://github.com/Paymentbox-com/service-mesh-ruby", tag: "v0.5.0"
+gem "proto_service_mesh", git: "https://github.com/Paymentbox-com/proto-service-mesh-ruby", tag: "v0.20.0"
+gem "service_mesh", git: "https://github.com/Paymentbox-com/service-mesh-ruby", tag: "v0.9.0"
 gem "google-protobuf"
 gem "googleapis-common-protos-types"
 `)
@@ -136,8 +136,8 @@ func TestGoRootPackageVets(t *testing.T) {
 go 1.26.6
 
 require (
-	github.com/Paymentbox-com/proto-service-mesh-go v0.17.0
-	github.com/Paymentbox-com/service-mesh-go v0.2.0
+	github.com/Paymentbox-com/proto-service-mesh-go v0.19.1
+	github.com/Paymentbox-com/service-mesh-go v0.5.0
 	google.golang.org/protobuf v1.36.12
 )
 `)
@@ -166,8 +166,8 @@ func TestRubyRootModuleLoads(t *testing.T) {
 	ruby := filepath.Join(out, "ruby")
 	write(t, filepath.Join(ruby, "Gemfile"), `source "https://rubygems.org"
 
-gem "proto_service_mesh", git: "https://github.com/Paymentbox-com/proto-service-mesh-ruby", tag: "v0.18.0"
-gem "service_mesh", git: "https://github.com/Paymentbox-com/service-mesh-ruby", tag: "v0.5.0"
+gem "proto_service_mesh", git: "https://github.com/Paymentbox-com/proto-service-mesh-ruby", tag: "v0.20.0"
+gem "service_mesh", git: "https://github.com/Paymentbox-com/service-mesh-ruby", tag: "v0.9.0"
 gem "google-protobuf"
 gem "googleapis-common-protos-types"
 `)
