@@ -1,5 +1,10 @@
 # Proto Service Mesh API
 
+> This repository has moved and is archived. The specification is in
+> [proto-service-mesh/spec](https://github.com/Paymentbox-com/proto-service-mesh/tree/main/spec), and the generator is in
+> [proto-service-mesh/generator](https://github.com/Paymentbox-com/proto-service-mesh/tree/main/generator), as the module
+> `github.com/Paymentbox-com/proto-service-mesh/generator`.
+
 The Proto Service Mesh API is a service mesh protocol layer specification built on the
 [Service Mesh API Specification](https://github.com/Paymentbox-com/service-mesh-api) and driven by Google Protocol
 Buffers. It specifies how protobuf message and service definitions are translated into Service Mesh API primitives and
